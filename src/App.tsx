@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Trophy, Zap, AlertCircle, Play, Star, MapPin, Settings, Lightbulb } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Trophy, Play, Star, Settings, Lightbulb } from 'lucide-react';
 import { sounds } from './utils/sounds';
 
 const TARGET_DISTANCE = 1000;
