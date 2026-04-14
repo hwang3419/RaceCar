@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Trophy, Play, Star, Settings, Lightbulb } from 'lucide-react';
+import { Trophy, Play, Star, Settings, Lightbulb, PawPrint } from 'lucide-react';
 import { sounds } from './utils/sounds';
 
 const TARGET_DISTANCE = 1000;
 const ANIMALS = ['🐻', '🦊', '🐰', '🐼', '🐯', '🦁', '🐧', '🦄', '🐶', '🐱', '🐭', '🐹', '🐨', '🐮', '🐷', '🐸', '🐵', '🐔', '🦆', '🦉', '🐺', '🐗', '🐴', '🐝', '🐛', '🦋', '🐞', '🐢', '🐍', '🦑', '🦀', '🐠', '🐬', '🐳', '🐊', '🐆', '🦓', '🐪'];
+const VEHICLES = ['🏎️', '✈️', '🚂', '🚁', '🚀', '🛸', '🚤', '🏍️', '🚜', '🚌', '🚒', '🚓'];
 
 type Operator = '+' | '-';
 type OpMode = '+' | '-' | 'both';
@@ -28,6 +29,17 @@ const generateQuestion = (opMode: OpMode, maxRange: number): Question => {
     answer = a - b;
   }
   return { a, b, op: chosenOp, answer };
+};
+
+const pickVehicleChoices = (ownedVehicles: string[]) => {
+  const lockedVehicles = VEHICLES.filter((vehicle) => !ownedVehicles.includes(vehicle));
+  const candidatePool = lockedVehicles.length >= 3
+    ? lockedVehicles
+    : [...lockedVehicles, ...ownedVehicles.filter((vehicle) => !lockedVehicles.includes(vehicle))];
+
+  return [...candidatePool]
+    .sort(() => Math.random() - 0.5)
+    .slice(0, Math.min(3, candidatePool.length));
 };
 
 const VisualHint: React.FC<{ question: Question; targetAnimal: string }> = ({ question, targetAnimal }) => {
@@ -106,9 +118,20 @@ const App: React.FC = () => {
   const [equippedBadge, setEquippedBadge] = useState<string | null>(() => {
     return localStorage.getItem('racecar_equippedBadge') || null;
   });
+  const [unlockedVehicles, setUnlockedVehicles] = useState<string[]>(() => {
+    const saved = localStorage.getItem('racecar_unlockedVehicles');
+    return saved ? JSON.parse(saved) : ['🏎️'];
+  });
+  const [equippedVehicle, setEquippedVehicle] = useState<string>(() => {
+    return localStorage.getItem('racecar_equippedVehicle') || '🏎️';
+  });
   const [targetAnimal, setTargetAnimal] = useState<string>('🐻');
-  const [showCollection, setShowCollection] = useState(false);
+  const [showAnimalCollection, setShowAnimalCollection] = useState(false);
+  const [showVehicleCollection, setShowVehicleCollection] = useState(false);
   const [carStatus, setCarStatus] = useState<'normal' | 'broken'>('normal');
+  const [vehicleChoices, setVehicleChoices] = useState<string[]>([]);
+  const [showVehicleChoice, setShowVehicleChoice] = useState(false);
+  const [newVehicle, setNewVehicle] = useState<string | null>(null);
   const [newBadge, setNewBadge] = useState<string | null>(null);
   const [showHint, setShowHint] = useState(false);
   const [showWheel, setShowWheel] = useState(false);
@@ -152,6 +175,20 @@ const App: React.FC = () => {
   }, [equippedBadge]);
 
   useEffect(() => {
+    localStorage.setItem('racecar_unlockedVehicles', JSON.stringify(unlockedVehicles));
+  }, [unlockedVehicles]);
+
+  useEffect(() => {
+    localStorage.setItem('racecar_equippedVehicle', equippedVehicle);
+  }, [equippedVehicle]);
+
+  useEffect(() => {
+    if (!unlockedVehicles.includes(equippedVehicle)) {
+      setEquippedVehicle(unlockedVehicles[0] || '🏎️');
+    }
+  }, [equippedVehicle, unlockedVehicles]);
+
+  useEffect(() => {
     localStorage.setItem('racecar_opMode', opMode);
     localStorage.setItem('racecar_maxRange', maxRange.toString());
   }, [opMode, maxRange]);
@@ -177,16 +214,21 @@ const App: React.FC = () => {
       const sessionScore = correctCount * 10 + fastAnswers * 50 + streak * 5;
       setTotalPoints(p => p + sessionScore + 1000);
 
-      const isNew = !unlockedAnimals.includes(targetAnimal);
-      if (isNew) {
-        setUnlockedAnimals(prev => {
-          if (!prev.includes(targetAnimal)) return [...prev, targetAnimal];
-          return prev;
-        });
+      const isNewAnimal = !unlockedAnimals.includes(targetAnimal);
+      if (isNewAnimal) {
+        setUnlockedAnimals(prev => [...prev, targetAnimal]);
         setNewBadge(targetAnimal);
-        sounds.playUnlock();
       } else {
         setNewBadge(null);
+      }
+
+      const choices = pickVehicleChoices(unlockedVehicles);
+      setVehicleChoices(choices);
+      setShowVehicleChoice(choices.length > 0);
+      setNewVehicle(null);
+      if (isNewAnimal) {
+        sounds.playUnlock();
+      } else {
         sounds.playWin();
       }
 
@@ -194,7 +236,23 @@ const App: React.FC = () => {
         setShowWheel(true);
       }
     }
-  }, [distance, gameState, targetAnimal, unlockedAnimals, correctCount, fastAnswers, streak]);
+  }, [distance, gameState, targetAnimal, unlockedAnimals, unlockedVehicles, correctCount, fastAnswers, streak]);
+
+  const unlockVehicle = (vehicle: string) => {
+    const isNewUnlock = !unlockedVehicles.includes(vehicle);
+
+    if (isNewUnlock) {
+      setUnlockedVehicles((prev) => [...prev, vehicle]);
+      setNewVehicle(vehicle);
+      sounds.playUnlock();
+    } else {
+      setNewVehicle(null);
+      sounds.playClick();
+    }
+
+    setEquippedVehicle(vehicle);
+    setShowVehicleChoice(false);
+  };
 
   const spinWheel = () => {
     if (isSpinning) return;
@@ -288,13 +346,12 @@ const App: React.FC = () => {
     setFastAnswers(0);
     setCarStatus('normal');
     setShowHint(false);
+    setShowVehicleChoice(false);
+    setVehicleChoices([]);
+    setNewVehicle(null);
+    setNewBadge(null);
 
-    const remaining = ANIMALS.filter(a => !unlockedAnimals.includes(a));
-    if (remaining.length > 0) {
-      setTargetAnimal(remaining[Math.floor(Math.random() * remaining.length)]);
-    } else {
-      setTargetAnimal(ANIMALS[Math.floor(Math.random() * ANIMALS.length)]);
-    }
+    setTargetAnimal(ANIMALS[Math.floor(Math.random() * ANIMALS.length)]);
 
     setQuestion(generateQuestion(opMode, maxRange));
     setGameState('playing');
@@ -314,12 +371,20 @@ const App: React.FC = () => {
         <Settings size={28} />
       </button>
 
-      {/* Collection Button */}
+      {/* Vehicle Collection Button */}
       <button
-        onClick={() => { sounds.playClick(); setShowCollection(true); }}
+        onClick={() => { sounds.playClick(); setShowVehicleCollection(true); }}
         style={{ position: 'absolute', top: '20px', right: '75px', background: 'var(--panel-bg)', color: '#fbbf24', border: '1px solid var(--glass-border)', borderRadius: '50%', padding: '10px', cursor: 'pointer', zIndex: 100 }}
       >
         <Trophy size={28} />
+      </button>
+
+      {/* Animal Collection Button */}
+      <button
+        onClick={() => { sounds.playClick(); setShowAnimalCollection(true); }}
+        style={{ position: 'absolute', top: '20px', right: '130px', background: 'var(--panel-bg)', color: '#34d399', border: '1px solid var(--glass-border)', borderRadius: '50%', padding: '10px', cursor: 'pointer', zIndex: 100 }}
+      >
+        <PawPrint size={28} />
       </button>
 
       {/* HEADER */}
@@ -346,7 +411,7 @@ const App: React.FC = () => {
           <div className={`track-lines ${gameState === 'playing' ? 'moving' : ''}`}></div>
         </div>
         <div className={`car ${gameState === 'playing' && carStatus === 'normal' ? 'car-driving' : ''}`} style={{ left: `${carProgress}%` }}>
-          <span className={carStatus === 'broken' ? 'broken-emoji' : ''}>🏎️</span>
+          <span className={carStatus === 'broken' ? 'broken-emoji' : ''}>{equippedVehicle}</span>
           {equippedBadge && (
             <span style={{ position: 'absolute', right: '-15px', top: '-15px', fontSize: '1.2rem', background: 'rgba(255,255,255,0.1)', borderRadius: '50%', padding: '4px', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.2)' }}>
               {equippedBadge}
@@ -447,9 +512,17 @@ const App: React.FC = () => {
             </div>
           )}
 
+          {!newBadge && newVehicle && (
+            <div className="badge-unlock" style={{ fontSize: '4rem', marginBottom: '10px' }}>
+              {newVehicle}
+            </div>
+          )}
+
           <h1 className="pixel-font" style={{ fontSize: '3rem', color: 'var(--secondary)', marginBottom: '10px' }}>You Win! 🎉</h1>
           {newBadge ? (
             <p style={{ fontSize: '1.5rem', marginBottom: '20px', color: '#fbbf24', fontWeight: 'bold' }}>New Badge Unlocked: {newBadge}! ⭐</p>
+          ) : newVehicle ? (
+            <p style={{ fontSize: '1.5rem', marginBottom: '20px', color: '#fbbf24', fontWeight: 'bold' }}>New Vehicle Unlocked: {newVehicle}! ⭐</p>
           ) : (
             <p style={{ fontSize: '1.5rem', marginBottom: '20px' }}>The {targetAnimal} is safe! ❤️</p>
           )}
@@ -472,9 +545,41 @@ const App: React.FC = () => {
           <button
             style={{ padding: '15px 40px', fontSize: '1.5rem', fontWeight: 800, background: 'var(--secondary)', color: 'white', border: 'none', borderRadius: '12px', cursor: 'pointer', boxShadow: '0 4px 15px rgba(16, 185, 129, 0.4)' }}
             onClick={startGame}
+            disabled={showVehicleChoice}
           >
             Play Again
           </button>
+        </div>
+      )}
+
+      {/* VEHICLE CHOICE MODAL */}
+      {showVehicleChoice && (
+        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.78)', zIndex: 260, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+          <div className="glass-panel" style={{ padding: '30px', width: '100%', maxWidth: '520px', display: 'flex', flexDirection: 'column', gap: '20px', alignItems: 'center', textAlign: 'center' }}>
+            <h2 className="pixel-font" style={{ color: '#fbbf24', fontSize: '1.4rem' }}>Choose A New Ride</h2>
+            <p style={{ color: 'var(--text-muted)', fontSize: '1rem' }}>每局结束可选 1 台新载具，选中后会自动装备。</p>
+
+            <div className="vehicle-choice-grid">
+              {vehicleChoices.map((vehicle) => {
+                const isOwned = unlockedVehicles.includes(vehicle);
+                return (
+                  <button
+                    key={vehicle}
+                    onClick={() => unlockVehicle(vehicle)}
+                    className="vehicle-choice-card"
+                    style={{
+                      background: isOwned ? 'rgba(59, 130, 246, 0.18)' : 'rgba(245, 158, 11, 0.14)',
+                      borderColor: isOwned ? 'rgba(59, 130, 246, 0.6)' : 'rgba(245, 158, 11, 0.55)',
+                    }}
+                  >
+                    <span style={{ fontSize: '3.3rem' }}>{vehicle}</span>
+                    <span style={{ fontWeight: 800, fontSize: '1.05rem' }}>{isOwned ? 'Use This' : 'Unlock This'}</span>
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>{isOwned ? '已拥有，可直接切换' : '新载具加入收藏'}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 
@@ -559,11 +664,14 @@ const App: React.FC = () => {
         </div>
       )}
 
-      {/* COLLECTION MODAL */}
-      {showCollection && (
+      {/* ANIMAL COLLECTION MODAL */}
+      {showAnimalCollection && (
         <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div className="glass-panel" style={{ padding: '30px', width: '90%', maxWidth: '450px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <h2 className="pixel-font" style={{ textAlign: 'center', color: '#fbbf24', marginBottom: '10px', fontSize: '1.5rem', flexShrink: 0 }}>Badges</h2>
+            <h2 className="pixel-font" style={{ textAlign: 'center', color: '#34d399', marginBottom: '10px', fontSize: '1.5rem', flexShrink: 0 }}>Animals</h2>
+            <p style={{ textAlign: 'center', color: 'var(--text-muted)', marginTop: '-8px' }}>
+              已收集 {unlockedAnimals.length} / {ANIMALS.length}，点击即可佩戴动物徽章
+            </p>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '15px', justifyContent: 'center', overflowY: 'auto', paddingBottom: '10px' }}>
               {ANIMALS.map(animal => {
@@ -582,8 +690,8 @@ const App: React.FC = () => {
                     }}
                     style={{
                       width: '65px', height: '65px', fontSize: '2rem',
-                      background: isEquipped ? 'rgba(59, 130, 246, 0.4)' : 'var(--card-bg)',
-                      border: `2px solid ${isEquipped ? 'var(--primary)' : 'var(--glass-border)'}`,
+                      background: isEquipped ? 'rgba(16, 185, 129, 0.35)' : 'var(--card-bg)',
+                      border: `2px solid ${isEquipped ? '#34d399' : 'var(--glass-border)'}`,
                       borderRadius: '16px', cursor: isUnlocked ? 'pointer' : 'not-allowed',
                       opacity: isUnlocked ? 1 : 0.3,
                       position: 'relative',
@@ -593,13 +701,64 @@ const App: React.FC = () => {
                     {animal}
                     {isEquipped && <Star size={16} color="#fbbf24" style={{ position: 'absolute', top: '-8px', right: '-8px' }} fill="#fbbf24" />}
                   </button>
+                );
+              })}
+            </div>
+
+            <button
+              style={{ padding: '15px', fontSize: '1.2rem', fontWeight: 800, background: 'var(--card-bg)', color: 'white', border: '1px solid var(--glass-border)', borderRadius: '12px', cursor: 'pointer', marginTop: '10px' }}
+              onClick={() => { sounds.playClick(); setShowAnimalCollection(false); }}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* VEHICLE COLLECTION MODAL */}
+      {showVehicleCollection && (
+        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.7)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div className="glass-panel" style={{ padding: '30px', width: '90%', maxWidth: '450px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <h2 className="pixel-font" style={{ textAlign: 'center', color: '#fbbf24', marginBottom: '10px', fontSize: '1.5rem', flexShrink: 0 }}>Vehicles</h2>
+            <p style={{ textAlign: 'center', color: 'var(--text-muted)', marginTop: '-8px' }}>
+              已收集 {unlockedVehicles.length} / {VEHICLES.length}，点击即可更换当前载具
+            </p>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '15px', justifyContent: 'center', overflowY: 'auto', paddingBottom: '10px' }}>
+              {VEHICLES.map(vehicle => {
+                const isUnlocked = unlockedVehicles.includes(vehicle);
+                const isEquipped = equippedVehicle === vehicle;
+                return (
+                  <button
+                    key={vehicle}
+                    onClick={() => {
+                      if (isUnlocked) {
+                        sounds.playClick();
+                        setEquippedVehicle(vehicle);
+                      } else {
+                        sounds.playWrong();
+                      }
+                    }}
+                    style={{
+                      width: '65px', height: '65px', fontSize: '2rem',
+                      background: isEquipped ? 'rgba(59, 130, 246, 0.4)' : 'var(--card-bg)',
+                      border: `2px solid ${isEquipped ? 'var(--primary)' : 'var(--glass-border)'}`,
+                      borderRadius: '16px', cursor: isUnlocked ? 'pointer' : 'not-allowed',
+                      opacity: isUnlocked ? 1 : 0.3,
+                      position: 'relative',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center'
+                    }}
+                  >
+                    {vehicle}
+                    {isEquipped && <Star size={16} color="#fbbf24" style={{ position: 'absolute', top: '-8px', right: '-8px' }} fill="#fbbf24" />}
+                  </button>
                 )
               })}
             </div>
 
             <button
               style={{ padding: '15px', fontSize: '1.2rem', fontWeight: 800, background: 'var(--card-bg)', color: 'white', border: '1px solid var(--glass-border)', borderRadius: '12px', cursor: 'pointer', marginTop: '10px' }}
-              onClick={() => { sounds.playClick(); setShowCollection(false); }}
+              onClick={() => { sounds.playClick(); setShowVehicleCollection(false); }}
             >
               Close
             </button>

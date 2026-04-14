@@ -320,6 +320,44 @@ body {
   margin-bottom: 15px;
 }
 
+.vehicle-choice-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.vehicle-choice-card {
+  min-height: 190px;
+  border: 1px solid var(--glass-border);
+  border-radius: 20px;
+  color: var(--text-main);
+  padding: 18px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  backdrop-filter: blur(10px);
+}
+
+.vehicle-choice-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+}
+
+@media (max-width: 768px) {
+  .vehicle-choice-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vehicle-choice-card {
+    min-height: 140px;
+  }
+}
+
 .event-title {
   font-size: 1.5rem;
   font-weight: 800;
